@@ -230,4 +230,5 @@ def ensure_music_library(lib_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    ensure_music_library("/Users/pagarevijayy/.gemini/antigravity/scratch/kids-video-studio/music_library")
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ensure_music_library(os.path.join(repo_root, "music_library"))

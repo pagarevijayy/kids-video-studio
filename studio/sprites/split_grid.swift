@@ -80,7 +80,8 @@ let rects = [
 ]
 
 let tmpDir = NSTemporaryDirectory()
-let extractor = "/Users/pagarevijayy/.gemini/antigravity/scratch/abc-fruits-video/scripts/extract_sprite"
+let selfDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+let extractor = selfDir.appendingPathComponent("extract_sprite").path
 
 for (i, rect) in rects.enumerated() {
     guard let sub = cgImg.cropping(to: rect) else { continue }
