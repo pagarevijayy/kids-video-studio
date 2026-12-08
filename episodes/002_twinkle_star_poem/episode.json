@@ -1,0 +1,93 @@
+{
+  "slug": "twinkle_star_poem",
+  "title": "Twinkle, Twinkle, Little Star | Animated Kids Poem & Nursery Rhyme",
+  "description": "Sing and read along with our smiling Little Star in this calming, colorful animated nursery rhyme for toddlers!",
+  "headerLabel": "NURSERY RHYMES • LITTLE STAR",
+  "fps": 30,
+  "music": "lullaby_music_box.wav",
+  "musicVolume": 0.42,
+  "musicDuckVolume": 0.18,
+  "defaultSkyTheme": "night",
+  "voice_config": {
+    "elevenlabs_voice_id": "EXAVITQu4vr4xnSDxMaL",
+    "openai_voice": "coral",
+    "openai_instructions": "Speak gently, warmly, and rhythmically like a loving bedtime nursery rhyme storyteller.",
+    "edge_voice": "en-US-AnaNeural",
+    "say_voice": "Samantha",
+    "say_rate": 152
+  },
+  "scenes": [
+    {
+      "id": "00_intro",
+      "kind": "intro",
+      "chapter": "Welcome",
+      "skyTheme": "night",
+      "accent": "#FFD166",
+      "titleLines": ["TWINKLE", "LITTLE STAR!"],
+      "subtitle": "Read & Sing Along!",
+      "cornerLeftSprite": "characters/mascots/rainbow.png",
+      "cornerRightSprite": "characters/mascots/star.png",
+      "paradeSprites": ["characters/mascots/star.png"],
+      "narration": "Look up at the night sky! Let's read Twinkle, Twinkle, Little Star together!",
+      "minDurationSec": 4.5
+    },
+    {
+      "id": "01_stanza1",
+      "kind": "rhyme_stanza",
+      "chapter": "Verse 1",
+      "skyTheme": "night",
+      "accent": "#FFD166",
+      "stanzaLines": [
+        "Twinkle, twinkle, little star,",
+        "How I wonder what you are!"
+      ],
+      "actors": [
+        {"sprite": "characters/mascots/star.png", "nx": 0.50, "ny": 0.62, "size": 0.40, "anim": "float"}
+      ],
+      "narration": "Twinkle, twinkle, little star! How I wonder what you are!",
+      "padAfterSec": 1.0
+    },
+    {
+      "id": "02_stanza2",
+      "kind": "rhyme_stanza",
+      "chapter": "Verse 2",
+      "skyTheme": "night",
+      "accent": "#FF9F1C",
+      "stanzaLines": [
+        "Up above the world so high,",
+        "Like a diamond in the sky."
+      ],
+      "actors": [
+        {"sprite": "characters/mascots/star.png", "nx": 0.36, "ny": 0.64, "size": 0.34, "anim": "bounce"},
+        {"sprite": "characters/mascots/rainbow.png", "nx": 0.68, "ny": 0.60, "size": 0.30, "anim": "sway"}
+      ],
+      "narration": "Up above the world so high, like a diamond in the sky!",
+      "padAfterSec": 1.0
+    },
+    {
+      "id": "03_quiz",
+      "kind": "quiz_reveal",
+      "chapter": "Quick Star Quiz!",
+      "skyTheme": "night",
+      "accent": "#FFD166",
+      "question": "Who shines in the night sky?",
+      "choices": [
+        {"label": "Apple", "sprite": "characters/fruits/A_apple.png", "correct": false},
+        {"label": "Little Star", "sprite": "characters/mascots/star.png", "correct": true},
+        {"label": "Banana", "sprite": "characters/fruits/B_banana.png", "correct": false}
+      ],
+      "narration": "Quick question! Who shines bright in the night sky? That's right! Little Star!",
+      "padAfterSec": 1.2
+    },
+    {
+      "id": "99_outro",
+      "kind": "outro",
+      "chapter": "Goodnight!",
+      "skyTheme": "night",
+      "titleLines": ["SWEET DREAMS!", "See You Next Time!"],
+      "ctaText": "SUBSCRIBE FOR MORE RHYMES!",
+      "paradeSprites": ["characters/mascots/star.png", "characters/mascots/rainbow.png"],
+      "narration": "Sweet dreams, little friends! Subscribe for more rhymes and stories!"
+    }
+  ]
+}

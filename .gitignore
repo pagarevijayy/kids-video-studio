@@ -1,0 +1,18 @@
+# Compiled binaries
+studio/sprites/extract_sprite
+studio/sprites/split_grid
+studio/renderer/render_episode
+
+# Generated intermediate & large output media
+episodes/*/build/
+episodes/*/output/
+music_library/*.wav
+*.aiff
+*.wav
+*.mp3
+*.mp4
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.env
