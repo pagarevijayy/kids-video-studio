@@ -6,6 +6,8 @@ studio/renderer/render_episode
 # Generated intermediate & large output media
 episodes/*/build/
 episodes/*/output/
+episodes/*/voices/raw_*/
+episodes/*/voices/*_timings.json
 music_library/*.wav
 *.aiff
 *.wav

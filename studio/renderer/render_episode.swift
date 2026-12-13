@@ -24,10 +24,11 @@ struct QuizChoice: Codable {
     let label: String
     let sprite: String
     let correct: Bool
+    let badgeText: String?
 }
 
 struct RenderScene: Codable {
-    let kind: String               // "intro", "flashcard", "rhyme_stanza", "quiz_reveal", "outro"
+    let kind: String               // "intro", "flashcard", "counting_card", "rhyme_stanza", "quiz_reveal", "outro"
     let startSec: Double
     let durationSec: Double
     let skyTheme: String?          // "pastel", "night", "sunny", "sunset"
@@ -43,18 +44,23 @@ struct RenderScene: Codable {
     let cornerLeftSprite: String?
     let cornerRightSprite: String?
 
-    // Flashcard
+    // Flashcard / Counting Card / Grid Card
     let badgePrimary: String?
     let badgeSecondary: String?
     let word: String?
     let tagline: String?
     let repeatPrompt: String?
     let sprite: String?
+    let sprites: [String]?
+    let hideItemNumbers: Bool?
     let ribbonItems: [String]?
     let ribbonActiveIndex: Int?
     let popTimeSec: Double?
     let spriteTimeSec: Double?
     let wordTimeSec: Double?
+    let countTarget: Int?
+    let countTimesSec: [Double]?
+    let celebrateTimeSec: Double?
 
     // Rhyme Stanza (Poems & Songs)
     let stanzaLines: [String]?
@@ -63,6 +69,7 @@ struct RenderScene: Codable {
 
     // Quiz Reveal
     let question: String?
+    let questionSprites: [String]?
     let choices: [QuizChoice]?
     let revealTimeSec: Double?
 }
@@ -72,9 +79,12 @@ struct RenderManifest: Codable {
     let width: Int
     let height: Int
     let headerLabel: String?
+    let fontName: String?
     let totalDurationSec: Double
     let scenes: [RenderScene]
 }
+
+var gFontName: String = "ArialRoundedMTBold"
 
 // MARK: - Color & Easing Utilities
 func rgb(_ hex: String) -> (CGFloat, CGFloat, CGFloat) {
@@ -121,7 +131,7 @@ func drawRoundedRectPath(_ ctx: CGContext, rect: CGRect, radius: CGFloat) {
 }
 
 func loadRoundedFont(size: CGFloat) -> CTFont {
-    if let desc = CTFontDescriptorCreateWithNameAndSize("ArialRoundedMTBold" as CFString, size) as CTFontDescriptor? {
+    if let desc = CTFontDescriptorCreateWithNameAndSize(gFontName as CFString, size) as CTFontDescriptor? {
         return CTFontCreateWithFontDescriptor(desc, size, nil)
     }
     return CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
@@ -217,6 +227,10 @@ func drawBackdrop(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScene, 
     switch theme {
     case "night":
         defaultTop = "#0F172A"; defaultBot = "#312E81"
+    case "dark", "tech":
+        defaultTop = "#0B1120"; defaultBot = "#1E293B"
+    case "clean", "studio":
+        defaultTop = "#F8FAFC"; defaultBot = "#E2E8F0"
     case "sunset":
         defaultTop = "#FF9A8B"; defaultBot = "#FFECD2"
     case "sunny":
@@ -230,6 +244,36 @@ func drawBackdrop(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScene, 
     let cs = CGColorSpaceCreateDeviceRGB()
     if let grad = CGGradient(colorsSpace: cs, colors: [cgColor(topHex), cgColor(botHex)] as CFArray, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: h), end: CGPoint(x: 0, y: 0), options: [])
+    }
+
+    let accent = scene.accent ?? "#2EC4B6"
+    if theme == "dark" || theme == "tech" {
+        // Minimalist geometric dot grid + subtle animated accent glow
+        let (ar, ag, ab) = rgb(accent)
+        let step: CGFloat = 64
+        ctx.setFillColor(cgRGB(1, 1, 1, 0.08))
+        var y: CGFloat = step * 0.5
+        while y < h {
+            var x: CGFloat = step * 0.5
+            while x < w {
+                ctx.fillEllipse(in: CGRect(x: x - 2, y: y - 2, width: 4, height: 4))
+                x += step
+            }
+            y += step
+        }
+        let gx = w * 0.5 + CGFloat(sin(tGlobal * 0.6) * 80.0)
+        let gy = h * 0.55 + CGFloat(cos(tGlobal * 0.5) * 50.0)
+        if let rad = CGGradient(colorsSpace: cs, colors: [cgRGB(ar, ag, ab, 0.22), cgRGB(ar, ag, ab, 0.0)] as CFArray, locations: [0.0, 1.0]) {
+            ctx.drawRadialGradient(rad, startCenter: CGPoint(x: gx, y: gy), startRadius: 10, endCenter: CGPoint(x: gx, y: gy), endRadius: max(w, h) * 0.55, options: [])
+        }
+        return
+    } else if theme == "clean" || theme == "studio" {
+        // Clean modern studio backdrop with soft accent glow
+        let (ar, ag, ab) = rgb(accent)
+        if let rad = CGGradient(colorsSpace: cs, colors: [cgRGB(ar, ag, ab, 0.14), cgRGB(ar, ag, ab, 0.0)] as CFArray, locations: [0.0, 1.0]) {
+            ctx.drawRadialGradient(rad, startCenter: CGPoint(x: w * 0.5, y: h * 0.52), startRadius: 20, endCenter: CGPoint(x: w * 0.5, y: h * 0.52), endRadius: max(w, h) * 0.60, options: [])
+        }
+        return
     }
 
     if theme == "night" {
@@ -260,7 +304,6 @@ func drawBackdrop(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScene, 
 
     // Hills (dark emerald for night, bright meadow for day)
     let hillH: CGFloat = h > w ? 245 : 140
-    let accent = scene.accent ?? "#2EC4B6"
     ctx.saveGState()
     if theme == "night" {
         ctx.setFillColor(cgColor("#1E3A5F", alpha: 0.7))
@@ -602,6 +645,280 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
     }
 }
 
+func countingGridRows(_ count: Int) -> [Int] {
+    switch count {
+    case 1: return [1]
+    case 2: return [2]
+    case 3: return [3]
+    case 4: return [2, 2]
+    case 5: return [3, 2]
+    case 6: return [3, 3]
+    case 7: return [4, 3]
+    case 8: return [4, 4]
+    case 9: return [3, 3, 3]
+    case 10: return [5, 5]
+    default:
+        let cols = min(5, max(1, Int(ceil(sqrt(Double(count))))))
+        var rows = [Int]()
+        var rem = count
+        while rem > 0 {
+            let take = min(cols, rem)
+            rows.append(take)
+            rem -= take
+        }
+        return rows
+    }
+}
+
+func renderCountingCard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScene, headerLabel: String?, tScene: Double, tGlobal: Double) {
+    let isVert = h > w
+    let accent = scene.accent ?? "#FF3366"
+    drawRibbon(ctx, w: w, h: h, items: scene.ribbonItems ?? [], activeIdx: scene.ribbonActiveIndex ?? -1, headerLabel: headerLabel, time: tGlobal)
+
+    let target = max(1, scene.countTarget ?? 1)
+    let times = scene.countTimesSec ?? (0..<target).map { 1.1 + Double($0) * 0.52 }
+    let shownCount = times.filter { tScene >= $0 }.count
+    let celebT = scene.celebrateTimeSec ?? ((times.last ?? 1.5) + 0.35)
+    let isCelebrating = tScene >= celebT
+
+    // 1. Number Badge Card (Top on 9:16, Left on 16:9)
+    let tPop = (tScene - (scene.popTimeSec ?? 0.12)) / 0.56
+    let badgeScale = CGFloat(easeOutBack(tPop, overshoot: 2.0))
+    let badgeCenter = CGPoint(x: isVert ? w / 2 : 390, y: isVert ? 1390 : 600)
+    if badgeScale > 0.01 {
+        let pulse = 1.0 + CGFloat(sin(tGlobal * (isCelebrating ? 6.0 : 3.5)) * (isCelebrating ? 0.04 : 0.022))
+        let s = badgeScale * pulse
+        ctx.saveGState()
+        ctx.translateBy(x: badgeCenter.x, y: badgeCenter.y)
+        ctx.scaleBy(x: s, y: s)
+
+        let cw: CGFloat = isVert ? 380 : 440
+        let ch: CGFloat = isVert ? 330 : 440
+        let cardRect = CGRect(x: -cw / 2, y: -ch / 2, width: cw, height: ch)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 26, color: cgRGB(0, 0, 0, 0.19))
+        ctx.setFillColor(cgRGB(1, 1, 1, 0.96))
+        drawRoundedRectPath(ctx, rect: cardRect, radius: isVert ? 70 : 86)
+        ctx.fillPath()
+        ctx.restoreGState()
+
+        ctx.setStrokeColor(cgColor(accent))
+        ctx.setLineWidth(isVert ? 13 : 15)
+        drawRoundedRectPath(ctx, rect: cardRect.insetBy(dx: 13, dy: 13), radius: isVert ? 60 : 74)
+        ctx.strokePath()
+
+        let prim = scene.badgePrimary ?? "\(target)"
+        let hasWord = !(scene.badgeSecondary ?? "").isEmpty
+        drawStyledText(
+            ctx,
+            text: prim,
+            center: CGPoint(x: 0, y: hasWord ? (isVert ? 26 : 36) : 0),
+            fontSize: prim.count > 1 ? (isVert ? 185 : 225) : (isVert ? 210 : 255),
+            fillColor: cgColor(accent),
+            strokeColor: cgRGB(1, 1, 1, 1),
+            strokeWidth: 8,
+            shadowOffset: CGSize(width: 0, height: -7),
+            shadowAlpha: 0.19
+        )
+        if let sec = scene.badgeSecondary, !sec.isEmpty {
+            drawStyledText(
+                ctx,
+                text: sec.uppercased(),
+                center: CGPoint(x: 0, y: isVert ? -105 : -138),
+                fontSize: isVert ? 42 : 50,
+                fillColor: cgColor("#1D3557"),
+                shadowAlpha: 0.12
+            )
+        }
+        ctx.restoreGState()
+    }
+
+    // Tagline pill under the badge card
+    if let tag = scene.tagline, !tag.isEmpty {
+        let ta = CGFloat(easeOutCubic((tScene - 0.55) / 0.42))
+        if ta > 0.01 {
+            ctx.saveGState()
+            ctx.setAlpha(ta)
+            let tw: CGFloat = isVert ? 480 : 440, th: CGFloat = 58
+            let tx: CGFloat = badgeCenter.x - tw / 2
+            let ty: CGFloat = (isVert ? 1168 : 320) - th / 2
+            ctx.setFillColor(cgColor(accent))
+            drawRoundedRectPath(ctx, rect: CGRect(x: tx, y: ty, width: tw, height: th), radius: 29)
+            ctx.fillPath()
+            drawStyledText(ctx, text: tag, center: CGPoint(x: badgeCenter.x, y: ty + th / 2), fontSize: 30, fillColor: cgRGB(1, 1, 1, 1), shadowAlpha: 0.12)
+            ctx.restoreGState()
+        }
+    }
+
+    // 2. Frosted Counting Stage + Pop-in Sprites
+    let stageRect: CGRect = isVert
+        ? CGRect(x: 64, y: 465, width: w - 128, height: 635)
+        : CGRect(x: 685, y: 245, width: 1145, height: 675)
+
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: cgRGB(0, 0, 0, 0.12))
+    ctx.setFillColor(cgRGB(1, 1, 1, 0.62))
+    drawRoundedRectPath(ctx, rect: stageRect, radius: 52)
+    ctx.fillPath()
+    ctx.restoreGState()
+    ctx.setStrokeColor(cgRGB(1, 1, 1, 0.92))
+    ctx.setLineWidth(5)
+    drawRoundedRectPath(ctx, rect: stageRect, radius: 52)
+    ctx.strokePath()
+
+    // Live count indicator badge at top-right of stage
+    let pillW: CGFloat = 195, pillH: CGFloat = 48
+    let pillRect = CGRect(x: stageRect.maxX - pillW - 24, y: stageRect.maxY - pillH - 18, width: pillW, height: pillH)
+    ctx.saveGState()
+    ctx.setFillColor(cgColor(accent, alpha: 0.92))
+    drawRoundedRectPath(ctx, rect: pillRect, radius: 24)
+    ctx.fillPath()
+    drawStyledText(ctx, text: "Count: \(shownCount) / \(target)", center: CGPoint(x: pillRect.midX, y: pillRect.midY), fontSize: 24, fillColor: cgRGB(1, 1, 1, 1), shadowAlpha: 0)
+    ctx.restoreGState()
+
+    // Layout sprites inside stage
+    let rows = countingGridRows(target)
+    let maxCols = rows.max() ?? 1
+    let usableW = stageRect.width - 90
+    let usableH = stageRect.height - 115
+    let cellW = usableW / CGFloat(maxCols)
+    let cellH = usableH / CGFloat(rows.count)
+    let spriteDim = min(cellW * 0.80, cellH * 0.78, target == 1 ? 350.0 : 280.0)
+    let badgeColors = ["#FF3366", "#FF9F1C", "#2EC4B6", "#3A86FF", "#8338EC"]
+
+    let itemSprites = (scene.sprites ?? []).compactMap { getSprite($0) }
+    let fallbackSp = getSprite(scene.sprite)
+    if !itemSprites.isEmpty || fallbackSp != nil {
+        var idx = 0
+        let gridCenterY = stageRect.minY + (stageRect.height - 45) / 2.0
+        let totalGridH = CGFloat(rows.count) * cellH
+        for (rIdx, colsInRow) in rows.enumerated() {
+            let rowY = gridCenterY + totalGridH * 0.5 - (CGFloat(rIdx) + 0.5) * cellH
+            let totalRowW = CGFloat(colsInRow) * cellW
+            for cIdx in 0..<colsInRow {
+                let sp = !itemSprites.isEmpty ? itemSprites[idx % itemSprites.count] : fallbackSp!
+                let cx = stageRect.midX - totalRowW * 0.5 + (CGFloat(cIdx) + 0.5) * cellW
+                let popT = idx < times.count ? times[idx] : (1.0 + Double(idx) * 0.45)
+                let dt = tScene - popT
+                if dt >= 0 {
+                    let popScale = CGFloat(easeOutBack(dt / 0.36, overshoot: 1.85))
+                    let bounce = isCelebrating
+                        ? abs(sin((tGlobal - celebT) * 5.2 + Double(idx) * 0.55)) * 22.0
+                        : abs(sin(dt * 3.8 + Double(idx) * 0.4)) * 10.0
+                    let tilt = isCelebrating
+                        ? sin((tGlobal - celebT) * 4.4 + Double(idx) * 0.7) * 0.09
+                        : sin(dt * 3.0 + Double(idx)) * 0.04
+
+                    // Burst sparkles on pop-in
+                    if dt < 0.55 {
+                        let p = dt / 0.55
+                        for k in 0..<6 {
+                            let a = Double(k) * (.pi / 3.0) + Double(idx) * 0.5
+                            let rad = CGFloat(spriteDim * (0.35 + 0.42 * p))
+                            let sx = cx + CGFloat(cos(a)) * rad
+                            let sy = rowY + CGFloat(sin(a)) * rad
+                            drawSparkleStar(ctx, x: sx, y: sy, radius: CGFloat(14.0 * (1.0 - p)), rotation: CGFloat(p * 3.0), color: cgRGB(1, 0.88, 0.25, CGFloat(1.0 - p)))
+                        }
+                    }
+
+                    drawSpriteCentered(
+                        ctx,
+                        sprite: sp,
+                        center: CGPoint(x: cx, y: rowY + CGFloat(bounce)),
+                        maxDim: spriteDim,
+                        scaleX: popScale,
+                        scaleY: popScale,
+                        rotation: CGFloat(tilt)
+                    )
+
+                    if !(scene.hideItemNumbers ?? false) {
+                        // Number bubble on bottom-right of each sprite
+                        let bRad: CGFloat = max(18, min(28, spriteDim * 0.16))
+                        let bx = cx + spriteDim * 0.30
+                        let by = rowY - spriteDim * 0.28 + CGFloat(bounce * 0.5)
+                        let bCol = badgeColors[idx % badgeColors.count]
+                        ctx.saveGState()
+                        ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 6, color: cgRGB(0, 0, 0, 0.22))
+                        ctx.setFillColor(cgColor(bCol))
+                        ctx.fillEllipse(in: CGRect(x: bx - bRad, y: by - bRad, width: bRad * 2, height: bRad * 2))
+                        ctx.setStrokeColor(cgRGB(1, 1, 1, 1))
+                        ctx.setLineWidth(3)
+                        ctx.strokeEllipse(in: CGRect(x: bx - bRad, y: by - bRad, width: bRad * 2, height: bRad * 2))
+                        drawStyledText(ctx, text: "\(idx + 1)", center: CGPoint(x: bx, y: by), fontSize: bRad * 1.05, fillColor: cgRGB(1, 1, 1, 1), shadowAlpha: 0)
+                        ctx.restoreGState()
+                    }
+                }
+                idx += 1
+            }
+        }
+    }
+
+    // Celebration orbiting sparkles
+    if isCelebrating {
+        for sIdx in 0..<10 {
+            let a = Double(sIdx) * (.pi / 5.0) + tGlobal * 0.85
+            let sx = stageRect.midX + CGFloat(cos(a)) * (stageRect.width * 0.44)
+            let sy = stageRect.midY + CGFloat(sin(a)) * (stageRect.height * 0.44)
+            let tw = CGFloat(0.55 + 0.45 * sin(tGlobal * 6.5 + Double(sIdx)))
+            drawSparkleStar(ctx, x: sx, y: sy, radius: 18 * tw, rotation: CGFloat(tGlobal * 2.0 + Double(sIdx)), color: cgRGB(1, 0.90, 0.25, 0.92 * tw))
+        }
+    }
+
+    // 3. Word Banner & Repeat Prompt
+    let tWord = tScene - (scene.wordTimeSec ?? 0.95)
+    if tWord >= 0 {
+        if let wText = scene.word, !wText.isEmpty {
+            let ws = CGFloat(easeOutBack(tWord / 0.50))
+            if ws > 0.01 {
+                ctx.saveGState()
+                ctx.translateBy(x: w / 2, y: isVert ? 360 : 128)
+                ctx.scaleBy(x: ws, y: ws)
+                let font = loadRoundedFont(size: isVert ? 66 : 80)
+                let full = wText.uppercased()
+                let ctLine = CTLineCreateWithAttributedString(NSAttributedString(string: full, attributes: [.font: font, .foregroundColor: cgColor("#1D3557")]))
+                let bounds = CTLineGetBoundsWithOptions(ctLine, [.useGlyphPathBounds])
+                let pw = min(w - 80, max(480, bounds.width + 110))
+                let ph: CGFloat = isVert ? 110 : 120
+                let pr = CGRect(x: -pw / 2, y: -ph / 2, width: pw, height: ph)
+                ctx.saveGState()
+                ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 18, color: cgRGB(0, 0, 0, 0.18))
+                ctx.setFillColor(cgRGB(1, 1, 1, 0.96))
+                drawRoundedRectPath(ctx, rect: pr, radius: 44)
+                ctx.fillPath()
+                ctx.restoreGState()
+                ctx.setStrokeColor(cgColor(accent, alpha: 0.90))
+                ctx.setLineWidth(7)
+                drawRoundedRectPath(ctx, rect: pr, radius: 44)
+                ctx.strokePath()
+                ctx.textPosition = CGPoint(x: -bounds.midX, y: -bounds.midY)
+                CTLineDraw(ctLine, ctx)
+                ctx.restoreGState()
+            }
+        }
+
+        if let rep = scene.repeatPrompt, !rep.isEmpty {
+            let ra = CGFloat(easeOutCubic((tScene - celebT) / 0.35))
+            if ra > 0.01 {
+                let bounce = CGFloat(sin(tGlobal * 6.0) * 4.0)
+                ctx.saveGState()
+                ctx.setAlpha(ra)
+                let rw: CGFloat = isVert ? 460 : 440, rh: CGFloat = 54
+                let rx: CGFloat = (isVert ? w / 2 : badgeCenter.x) - rw / 2
+                let ry: CGFloat = (isVert ? 235 : 230) - rh / 2 + bounce
+                ctx.setFillColor(cgRGB(1, 1, 1, 0.96))
+                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 27)
+                ctx.fillPath()
+                ctx.setStrokeColor(cgColor(accent))
+                ctx.setLineWidth(4)
+                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 27)
+                ctx.strokePath()
+                drawStyledText(ctx, text: rep, center: CGPoint(x: rx + rw / 2, y: ry + rh / 2), fontSize: 29, fillColor: cgColor("#1D3557"), shadowAlpha: 0)
+                ctx.restoreGState()
+            }
+        }
+    }
+}
+
 func renderRhymeStanza(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScene, tScene: Double, tGlobal: Double) {
     let isVert = h > w
     let accent = scene.accent ?? "#FFD166"
@@ -692,28 +1009,71 @@ func renderQuizReveal(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderSce
     let revealT = scene.revealTimeSec ?? (scene.durationSec * 0.62)
     let revealed = tScene >= revealT
 
+    let isDark = (scene.skyTheme == "night" || scene.skyTheme == "dark" || scene.skyTheme == "tech")
     if let q = scene.question {
-        drawStyledText(ctx, text: q, center: CGPoint(x: w / 2, y: isVert ? 1560 : 890), fontSize: isVert ? 62 : 76, fillColor: cgColor("#1D3557"), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 10, shadowAlpha: 0.2)
+        drawStyledText(
+            ctx,
+            text: q,
+            center: CGPoint(x: w / 2, y: isVert ? 1580 : 910),
+            fontSize: isVert ? 58 : 72,
+            fillColor: isDark ? cgRGB(1, 1, 1, 1) : cgColor("#1D3557"),
+            strokeColor: isDark ? cgColor("#0F172A") : cgRGB(1, 1, 1, 1),
+            strokeWidth: 10,
+            shadowAlpha: 0.2
+        )
+    }
+
+    // Optional prompt sprites to count during quiz!
+    let qSprites = (scene.questionSprites ?? []).compactMap { getSprite($0) }
+    if !qSprites.isEmpty {
+        let count = qSprites.count
+        let spX: CGFloat = isVert ? min(130.0, (w - 140.0) / CGFloat(count)) : min(155.0, (w - 360.0) / CGFloat(count))
+        let sx0 = w / 2 - spX * CGFloat(count - 1) / 2.0
+        let sy: CGFloat = isVert ? 1310 : 715
+        for (i, sp) in qSprites.enumerated() {
+            let pop = CGFloat(easeOutBack((tScene - 0.25 - Double(i) * 0.14) / 0.35))
+            let bob = abs(sin(tGlobal * 4.0 + Double(i) * 0.7)) * 12.0
+            if pop > 0.01 {
+                drawSpriteCentered(ctx, sprite: sp, center: CGPoint(x: sx0 + CGFloat(i) * spX, y: sy + CGFloat(bob)), maxDim: isVert ? 118 : 135, scaleX: pop, scaleY: pop, rotation: CGFloat(sin(tGlobal * 2.5 + Double(i)) * 0.06))
+            }
+        }
     }
 
     let choices = scene.choices ?? []
     let count = max(1, choices.count)
     let spX: CGFloat = isVert ? min(320, (w - 140) / CGFloat(count)) : min(480, (w - 260) / CGFloat(count))
     let sx0 = w / 2 - spX * CGFloat(count - 1) / 2.0
+    let hasQSprites = !qSprites.isEmpty
 
     for (idx, ch) in choices.enumerated() {
         let cx = sx0 + CGFloat(idx) * spX
-        let cy: CGFloat = isVert ? 940 : 490
-        let bob = (!revealed || ch.correct) ? abs(sin(tGlobal * 4.5 + Double(idx))) * 22.0 : 0.0
+        let cy: CGFloat = isVert ? (hasQSprites ? 840 : 940) : (hasQSprites ? 405 : 490)
+        let bob = (!revealed || ch.correct) ? abs(sin(tGlobal * 4.5 + Double(idx))) * 20.0 : 0.0
         var scale: CGFloat = 1.0
         if revealed {
             scale = ch.correct ? CGFloat(1.18 + 0.05 * sin(tGlobal * 7.0)) : 0.72
         }
-        if let sp = getSprite(ch.sprite) {
+        if let bTxt = ch.badgeText, !bTxt.isEmpty {
+            let cw: CGFloat = isVert ? 220 : 260, chH: CGFloat = isVert ? 220 : 250
+            ctx.saveGState()
+            ctx.translateBy(x: cx, y: cy + CGFloat(bob))
+            ctx.scaleBy(x: scale, y: scale)
+            let rect = CGRect(x: -cw / 2, y: -chH / 2, width: cw, height: chH)
+            ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 20, color: cgRGB(0, 0, 0, 0.18))
+            ctx.setFillColor(revealed && ch.correct ? cgColor(accent) : cgRGB(1, 1, 1, 0.95))
+            drawRoundedRectPath(ctx, rect: rect, radius: 48)
+            ctx.fillPath()
+            ctx.setStrokeColor(revealed && ch.correct ? cgRGB(1, 1, 1, 1) : cgColor(accent))
+            ctx.setLineWidth(10)
+            drawRoundedRectPath(ctx, rect: rect, radius: 48)
+            ctx.strokePath()
+            drawStyledText(ctx, text: bTxt, center: .zero, fontSize: isVert ? 120 : 140, fillColor: revealed && ch.correct ? cgRGB(1, 1, 1, 1) : cgColor("#1D3557"), shadowAlpha: 0.12)
+            ctx.restoreGState()
+        } else if let sp = getSprite(ch.sprite) {
             drawSpriteCentered(ctx, sprite: sp, center: CGPoint(x: cx, y: cy + CGFloat(bob)), maxDim: isVert ? 270 : 340, scaleX: scale, scaleY: scale, rotation: ch.correct && revealed ? CGFloat(sin(tGlobal * 5.0) * 0.08) : 0)
         }
         if revealed && ch.correct {
-            drawStyledText(ctx, text: "\(ch.label)!", center: CGPoint(x: cx, y: cy - (isVert ? 230 : 250)), fontSize: isVert ? 58 : 70, fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 9, shadowAlpha: 0.2)
+            drawStyledText(ctx, text: "\(ch.label)!", center: CGPoint(x: cx, y: cy - (isVert ? 200 : 220)), fontSize: isVert ? 58 : 70, fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 9, shadowAlpha: 0.2)
         }
     }
 }
@@ -788,6 +1148,7 @@ guard CommandLine.arguments.count >= 2 else {
 }
 
 let manifest = try JSONDecoder().decode(RenderManifest.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+if let fn = manifest.fontName, !fn.isEmpty { gFontName = fn }
 let w = manifest.width, h = manifest.height, fps = manifest.fps
 let totalFrames = Int(round(manifest.totalDurationSec * Double(fps)))
 let bytesPerRow = w * 4
@@ -811,6 +1172,8 @@ for frame in 0..<totalFrames {
         renderIntro(ctx, w: CGFloat(w), h: CGFloat(h), scene: scene, tScene: tScene, tGlobal: tGlobal)
     case "flashcard":
         renderFlashcard(ctx, w: CGFloat(w), h: CGFloat(h), scene: scene, headerLabel: manifest.headerLabel, tScene: tScene, tGlobal: tGlobal)
+    case "counting_card", "grid_card":
+        renderCountingCard(ctx, w: CGFloat(w), h: CGFloat(h), scene: scene, headerLabel: manifest.headerLabel, tScene: tScene, tGlobal: tGlobal)
     case "rhyme_stanza":
         renderRhymeStanza(ctx, w: CGFloat(w), h: CGFloat(h), scene: scene, tScene: tScene, tGlobal: tGlobal)
     case "quiz_reveal":

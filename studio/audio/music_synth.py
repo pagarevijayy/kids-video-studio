@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize reusable kids background music beds and SFX into music_library/."""
+"""Synthesize reusable procedural background music beds and SFX into music_library/."""
 
 import math
 import os
@@ -212,19 +212,81 @@ def generate_sfx(lib_dir: str) -> None:
         add_marimba(bl, br, t0, m + 12, d, 0.13, 0.15)
     write_wav_stereo(os.path.join(lib_dir, "sfx_fanfare.wav"), bl, br)
 
+    # Boing (playful spring pop for counting & surprises)
+    n = int(0.32 * SAMPLE_RATE)
+    buf, ph = [], 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        freq = 240.0 + 420.0 * (1.0 - math.exp(-t * 18.0)) + 45.0 * math.sin(2.0 * math.pi * 24.0 * t)
+        ph += 2.0 * math.pi * freq / SAMPLE_RATE
+        env = min(1.0, t / 0.005) * math.exp(-t * 11.0)
+        buf.append(math.sin(ph) * env * 0.55)
+    write_wav_stereo(os.path.join(lib_dir, "sfx_boing.wav"), buf, buf)
+
+    # Ascending C-major counting chimes 1..10 (C5..E6)
+    count_midis = [72, 74, 76, 77, 79, 81, 83, 84, 86, 88]
+    for idx, m in enumerate(count_midis, start=1):
+        n = int(0.42 * SAMPLE_RATE)
+        bl, br = [0.0] * n, [0.0] * n
+        add_marimba(bl, br, 0.0, m, 0.36, 0.34, 0.0)
+        add_music_box(bl, br, 0.0, m + 12, 0.38, 0.20, 0.0)
+        write_wav_stereo(os.path.join(lib_dir, f"sfx_count_{idx}.wav"), bl, br)
+
+
+def generate_counting_bounce(out_path: str) -> None:
+    """Upbeat, joyful 120 BPM glockenspiel + marimba + ukulele + bass bed for counting videos."""
+    bpm = 120.0
+    beat_s = 60.0 / bpm
+    bar_s = 4.0 * beat_s
+    bars = 8
+    total = int(bars * bar_s * SAMPLE_RATE)
+    bl, br = [0.0] * total, [0.0] * total
+    chords = [
+        (48, [60, 64, 67]), (41, [60, 65, 69]), (43, [59, 62, 67]), (48, [60, 64, 67]),
+        (45, [60, 64, 69]), (41, [60, 65, 69]), (43, [59, 62, 67]), (48, [60, 64, 67]),
+    ]
+    melodies = [
+        [72, 74, 76, 79, 76, 74, 72, 0], [77, 79, 81, 77, 79, 77, 76, 0],
+        [74, 76, 79, 83, 79, 76, 74, 0], [72, 76, 79, 84, 79, 76, 72, 0],
+        [76, 79, 81, 84, 81, 79, 76, 0], [77, 81, 84, 81, 77, 76, 74, 0],
+        [74, 79, 83, 79, 74, 76, 74, 71], [72, 76, 79, 84, 88, 84, 79, 72],
+    ]
+    for b in range(bars):
+        tb = b * bar_s
+        root, cnotes = chords[b]
+        add_bass(bl, br, tb, root, beat_s * 0.85, 0.24)
+        add_bass(bl, br, tb + 2 * beat_s, root + 7, beat_s * 0.85, 0.20)
+        for beat in range(4):
+            add_ukulele_chord(bl, br, tb + beat * beat_s, cnotes, beat_s * 0.48, 0.08 if beat in (0, 2) else 0.11)
+        for step, note in enumerate(melodies[b]):
+            if note > 0:
+                t_step = tb + step * beat_s * 0.5
+                pan = -0.25 + 0.5 * ((step % 4) / 3.0)
+                add_marimba(bl, br, t_step, note, beat_s * 0.65, 0.18, pan)
+                if step % 2 == 0:
+                    add_music_box(bl, br, t_step, note + 12, beat_s * 0.55, 0.09, -pan)
+        for step in range(8):
+            add_shaker(bl, br, tb + step * beat_s * 0.5, 0.028, step % 2 == 1)
+    for i in range(total):
+        bl[i] = math.tanh(bl[i] * 1.15) * 0.86
+        br[i] = math.tanh(br[i] * 1.15) * 0.86
+    write_wav_stereo(out_path, bl, br)
+
 
 def ensure_music_library(lib_dir: str) -> None:
     os.makedirs(lib_dir, exist_ok=True)
     targets = {
         "marimba_playful.wav": lambda p: generate_marimba_playful(p),
         "lullaby_music_box.wav": lambda p: generate_lullaby_music_box(p),
+        "counting_bounce.wav": lambda p: generate_counting_bounce(p),
     }
     for fname, fn in targets.items():
         p = os.path.join(lib_dir, fname)
         if not os.path.exists(p):
             fn(p)
             print(f"Generated {p}")
-    if not os.path.exists(os.path.join(lib_dir, "sfx_pop.wav")):
+    required_sfx = ["sfx_pop.wav", "sfx_boing.wav"] + [f"sfx_count_{i}.wav" for i in range(1, 11)]
+    if any(not os.path.exists(os.path.join(lib_dir, f)) for f in required_sfx):
         generate_sfx(lib_dir)
         print(f"Generated SFX in {lib_dir}")
 
