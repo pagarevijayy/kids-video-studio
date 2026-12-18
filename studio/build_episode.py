@@ -460,6 +460,7 @@ def build_episode(
             "tagline": sc.get("tagline"),
             "repeatPrompt": sc.get("repeatPrompt"),
             "sprite": resolve_sprite(sc.get("sprite"), ep_dir),
+            "presenterSprite": resolve_sprite(sc.get("presenterSprite"), ep_dir),
             "sprites": [resolve_sprite(p, ep_dir) for p in sc.get("sprites", [])] if sc.get("sprites") else None,
             "hideItemNumbers": sc.get("hideItemNumbers"),
             "ribbonItems": sc.get("ribbonItems"),

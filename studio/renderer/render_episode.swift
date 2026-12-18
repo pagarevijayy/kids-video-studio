@@ -51,6 +51,7 @@ struct RenderScene: Codable {
     let tagline: String?
     let repeatPrompt: String?
     let sprite: String?
+    let presenterSprite: String?
     let sprites: [String]?
     let hideItemNumbers: Bool?
     let ribbonItems: [String]?
@@ -490,10 +491,14 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
     let accent = scene.accent ?? "#E63946"
     drawRibbon(ctx, w: w, h: h, items: scene.ribbonItems ?? [], activeIdx: scene.ribbonActiveIndex ?? -1, headerLabel: headerLabel, time: tGlobal)
 
-    // 1. Badge Card
+    // 1. Badge Card & Optional Kid Presenter
+    let presenter = getSprite(scene.presenterSprite)
+    let hasPresenter = (presenter != nil)
     let tPop = (tScene - (scene.popTimeSec ?? 0.12)) / 0.58
     let badgeScale = CGFloat(easeOutBack(tPop, overshoot: 2.0))
-    let badgeCenter = CGPoint(x: isVert ? w / 2 : 420, y: isVert ? 1445 : 580)
+    let badgeCenter: CGPoint = hasPresenter
+        ? CGPoint(x: isVert ? 275 : 890, y: isVert ? 1455 : 685)
+        : CGPoint(x: isVert ? w / 2 : 420, y: isVert ? 1445 : 580)
     if badgeScale > 0.01 {
         let pulse = 1.0 + CGFloat(sin(tGlobal * 3.5) * 0.025)
         let s = badgeScale * pulse
@@ -501,29 +506,51 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
         ctx.translateBy(x: badgeCenter.x, y: badgeCenter.y)
         ctx.scaleBy(x: s, y: s)
 
-        let cw: CGFloat = isVert ? 400 : 470
-        let ch: CGFloat = isVert ? 350 : 470
+        let cw: CGFloat = hasPresenter ? (isVert ? 270 : 290) : (isVert ? 400 : 470)
+        let ch: CGFloat = hasPresenter ? (isVert ? 220 : 240) : (isVert ? 350 : 470)
         let cardRect = CGRect(x: -cw / 2, y: -ch / 2, width: cw, height: ch)
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 26, color: cgRGB(0, 0, 0, 0.19))
         ctx.setFillColor(cgRGB(1, 1, 1, 0.95))
-        drawRoundedRectPath(ctx, rect: cardRect, radius: isVert ? 74 : 90)
+        drawRoundedRectPath(ctx, rect: cardRect, radius: hasPresenter ? 56 : (isVert ? 74 : 90))
         ctx.fillPath()
         ctx.restoreGState()
 
         ctx.setStrokeColor(cgColor(accent))
-        ctx.setLineWidth(isVert ? 14 : 16)
-        drawRoundedRectPath(ctx, rect: cardRect.insetBy(dx: 13, dy: 13), radius: isVert ? 64 : 78)
+        ctx.setLineWidth(hasPresenter ? 11 : (isVert ? 14 : 16))
+        drawRoundedRectPath(ctx, rect: cardRect.insetBy(dx: 11, dy: 11), radius: hasPresenter ? 46 : (isVert ? 64 : 78))
         ctx.strokePath()
 
         let prim = scene.badgePrimary ?? ""
         if let sec = scene.badgeSecondary, !sec.isEmpty {
-            drawStyledText(ctx, text: prim, center: CGPoint(x: isVert ? -52 : -58, y: 10), fontSize: isVert ? 220 : 270, fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 8, shadowOffset: CGSize(width: 0, height: -7), shadowAlpha: 0.19)
-            drawStyledText(ctx, text: sec, center: CGPoint(x: isVert ? 98 : 118, y: -28), fontSize: isVert ? 150 : 185, fillColor: cgColor("#2B2D42"), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 6, shadowOffset: CGSize(width: 0, height: -5), shadowAlpha: 0.16)
+            if sec.count > 2 || hasPresenter {
+                drawStyledText(ctx, text: prim, center: CGPoint(x: 0, y: hasPresenter ? 26 : 30), fontSize: hasPresenter ? 110 : (isVert ? 160 : 190), fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 6, shadowOffset: CGSize(width: 0, height: -5), shadowAlpha: 0.18)
+                drawStyledText(ctx, text: sec.uppercased(), center: CGPoint(x: 0, y: hasPresenter ? -62 : -85), fontSize: hasPresenter ? 34 : 42, fillColor: cgColor("#1D3557"), shadowAlpha: 0.12)
+            } else {
+                drawStyledText(ctx, text: prim, center: CGPoint(x: isVert ? -52 : -58, y: 10), fontSize: isVert ? 220 : 270, fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 8, shadowOffset: CGSize(width: 0, height: -7), shadowAlpha: 0.19)
+                drawStyledText(ctx, text: sec, center: CGPoint(x: isVert ? 98 : 118, y: -28), fontSize: isVert ? 150 : 185, fillColor: cgColor("#2B2D42"), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 6, shadowOffset: CGSize(width: 0, height: -5), shadowAlpha: 0.16)
+            }
         } else {
-            drawStyledText(ctx, text: prim, center: .zero, fontSize: isVert ? 210 : 250, fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 8, shadowOffset: CGSize(width: 0, height: -7), shadowAlpha: 0.19)
+            drawStyledText(ctx, text: prim, center: .zero, fontSize: hasPresenter ? 128 : (isVert ? 210 : 250), fillColor: cgColor(accent), strokeColor: cgRGB(1, 1, 1, 1), strokeWidth: 8, shadowOffset: CGSize(width: 0, height: -7), shadowAlpha: 0.19)
         }
         ctx.restoreGState()
+    }
+
+    // 1b. Kid Presenter Sprite (showing the body part on stage!)
+    if let pSp = presenter {
+        let pScale = CGFloat(springBounce((tScene - 0.18) / 0.70))
+        if pScale > 0.01 {
+            let px: CGFloat = isVert ? 295 : 370
+            let pBaseY: CGFloat = isVert ? 915 : 535
+            let pGroundY: CGFloat = isVert ? 675 : 270
+            let pBob = abs(sin(tGlobal * 3.6)) * 14.0
+            let pTilt = sin(tGlobal * 2.8) * 0.04
+            ctx.saveGState()
+            ctx.setFillColor(cgRGB(0, 0, 0, 0.16))
+            ctx.fillEllipse(in: CGRect(x: px - 140, y: pGroundY - 20, width: 280, height: 40))
+            ctx.restoreGState()
+            drawSpriteCentered(ctx, sprite: pSp, center: CGPoint(x: px, y: pBaseY + CGFloat(pBob)), maxDim: isVert ? 450 : 520, scaleX: pScale, scaleY: pScale, rotation: CGFloat(pTilt))
+        }
     }
 
     // 2. Hero Character Sprite
@@ -544,21 +571,22 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
             sy = CGFloat(1.0 + br); sx = CGFloat(1.0 - br * 0.5)
         }
 
-        let mx: CGFloat = isVert ? w / 2 : 1320
-        let baseY: CGFloat = isVert ? 845 : 570
-        let groundY: CGFloat = isVert ? 560 : 290
+        let mx: CGFloat = hasPresenter ? (isVert ? 785 : 1460) : (isVert ? w / 2 : 1320)
+        let baseY: CGFloat = hasPresenter ? (isVert ? 915 : 575) : (isVert ? 845 : 570)
+        let groundY: CGFloat = hasPresenter ? (isVert ? 685 : 295) : (isVert ? 560 : 290)
         let my = baseY + CGFloat(dropY + extraBounce + idleBob)
 
         let shadowScale = max(0.4, 1.0 - max(0.0, Double(my - baseY)) / 550.0)
         ctx.saveGState()
         ctx.setFillColor(cgRGB(0, 0, 0, 0.18 * CGFloat(shadowScale)))
-        let sw = 335 * CGFloat(shadowScale), sh = 45 * CGFloat(shadowScale)
+        let sw = (hasPresenter && isVert ? 240.0 : 335.0) * CGFloat(shadowScale), sh = 45 * CGFloat(shadowScale)
         ctx.fillEllipse(in: CGRect(x: mx - sw / 2, y: groundY - sh / 2, width: sw, height: sh))
         ctx.restoreGState()
 
+        let orbitDist = (hasPresenter && isVert) ? 210.0 : 285.0
         for sIdx in 0..<8 {
             let angle = Double(sIdx) * (.pi / 4.0) + tGlobal * 0.72
-            let dist = 285.0 + sin(tGlobal * 3.0 + Double(sIdx)) * 25.0
+            let dist = orbitDist + sin(tGlobal * 3.0 + Double(sIdx)) * 22.0
             let spX = mx + CGFloat(cos(angle) * dist)
             let spY = baseY + CGFloat(sin(angle) * dist * 0.80)
             let tw = CGFloat(0.55 + 0.45 * sin(tGlobal * 6.0 + Double(sIdx) * 1.4))
@@ -567,7 +595,7 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
 
         if let sp = getSprite(scene.sprite) {
             let popS = CGFloat(min(1.0, easeOutCubic(tSprite / 0.25)))
-            drawSpriteCentered(ctx, sprite: sp, center: CGPoint(x: mx, y: my), maxDim: isVert ? 500 : 490, scaleX: sx * popS, scaleY: sy * popS, rotation: CGFloat(idleTilt))
+            drawSpriteCentered(ctx, sprite: sp, center: CGPoint(x: mx, y: my), maxDim: hasPresenter ? (isVert ? 420 : 475) : (isVert ? 500 : 490), scaleX: sx * popS, scaleY: sy * popS, rotation: CGFloat(idleTilt))
         }
     }
 
@@ -578,7 +606,7 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
             let ws = CGFloat(easeOutBack(tWord / 0.52))
             if ws > 0.01 {
                 ctx.saveGState()
-                ctx.translateBy(x: w / 2, y: isVert ? 440 : 138)
+                ctx.translateBy(x: w / 2, y: hasPresenter ? (isVert ? 515 : 142) : (isVert ? 440 : 138))
                 ctx.scaleBy(x: ws, y: ws)
                 let font = loadRoundedFont(size: isVert ? 76 : 92)
                 let full = wText.uppercased()
@@ -611,13 +639,15 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
             if ta > 0.01 {
                 ctx.saveGState()
                 ctx.setAlpha(ta)
-                let tw: CGFloat = 450, th: CGFloat = 58
-                let tx: CGFloat = (isVert ? w / 2 : 420) - tw / 2
-                let ty: CGFloat = (isVert ? 1195 : 278) - th / 2
+                let tw: CGFloat = hasPresenter ? (isVert ? 450 : 350) : 450, th: CGFloat = 58
+                let tagCx: CGFloat = hasPresenter ? (isVert ? 720 : 890) : (isVert ? w / 2 : 420)
+                let tagCy: CGFloat = hasPresenter ? (isVert ? 1455 : 485) : (isVert ? 1195 : 278)
+                let tx: CGFloat = tagCx - tw / 2
+                let ty: CGFloat = tagCy - th / 2
                 ctx.setFillColor(cgColor(accent))
                 drawRoundedRectPath(ctx, rect: CGRect(x: tx, y: ty, width: tw, height: th), radius: 29)
                 ctx.fillPath()
-                drawStyledText(ctx, text: tag, center: CGPoint(x: isVert ? w / 2 : 420, y: ty + th / 2), fontSize: 31, fillColor: cgRGB(1, 1, 1, 1), shadowAlpha: 0.12)
+                drawStyledText(ctx, text: tag, center: CGPoint(x: tagCx, y: tagCy), fontSize: 30, fillColor: cgRGB(1, 1, 1, 1), shadowAlpha: 0.12)
                 ctx.restoreGState()
             }
         }
@@ -628,17 +658,19 @@ func renderFlashcard(_ ctx: CGContext, w: CGFloat, h: CGFloat, scene: RenderScen
                 let bounce = CGFloat(sin(tGlobal * 6.0) * 4.0)
                 ctx.saveGState()
                 ctx.setAlpha(ra)
-                let rw: CGFloat = 420, rh: CGFloat = 54
-                let rx: CGFloat = (isVert ? w / 2 : 1320) - rw / 2
-                let ry: CGFloat = (isVert ? 325 : 278) - rh / 2 + bounce
+                let rw: CGFloat = hasPresenter ? (isVert ? 480 : 380) : 420, rh: CGFloat = 56
+                let repCx: CGFloat = hasPresenter ? (isVert ? w / 2 : 890) : (isVert ? w / 2 : 1320)
+                let repCy: CGFloat = hasPresenter ? (isVert ? 360 : 390) : (isVert ? 325 : 278)
+                let rx: CGFloat = repCx - rw / 2
+                let ry: CGFloat = repCy - rh / 2 + bounce
                 ctx.setFillColor(cgRGB(1, 1, 1, 0.94))
-                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 27)
+                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 28)
                 ctx.fillPath()
                 ctx.setStrokeColor(cgColor(accent))
                 ctx.setLineWidth(4)
-                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 27)
+                drawRoundedRectPath(ctx, rect: CGRect(x: rx, y: ry, width: rw, height: rh), radius: 28)
                 ctx.strokePath()
-                drawStyledText(ctx, text: rep, center: CGPoint(x: isVert ? w / 2 : 1320, y: ry + rh / 2), fontSize: 30, fillColor: cgColor(accent), shadowAlpha: 0)
+                drawStyledText(ctx, text: rep, center: CGPoint(x: repCx, y: ry + rh / 2), fontSize: 29, fillColor: cgColor(accent), shadowAlpha: 0)
                 ctx.restoreGState()
             }
         }
